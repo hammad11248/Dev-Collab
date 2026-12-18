@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { AppNavbar } from './AppNavbar.jsx';
 import { Sidebar } from './Sidebar.jsx';
 import { ToastContainer } from '../ui/ToastContainer.jsx';
+import { AssistantWidget } from '../ai/AssistantWidget.jsx';
 
 /**
  * Shared application shell with skip link, sticky navbar, responsive sidebar, and footer.
@@ -36,6 +37,7 @@ export function AppLayout({ children }) {
       </footer>
 
       <ToastContainer />
+      <AssistantWidget />
     </div>
   );
 }

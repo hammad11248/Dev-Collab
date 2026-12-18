@@ -90,3 +90,30 @@ export const revivalPlanOutputSchema = z.object({
   risks: z.array(z.string().trim().min(2).max(220)).max(8),
   quickWins: z.array(z.string().trim().min(2).max(220)).max(8),
 });
+
+export const assistantChatSchema = z.object({
+  sessionId: z
+    .string()
+    .trim()
+    .regex(/^[a-f0-9]{24}$/i, 'Invalid chat session ID.')
+    .optional(),
+  message: z
+    .string({ required_error: 'Message is required.' })
+    .trim()
+    .min(1, 'Enter a message to ask Dev-Collab.')
+    .max(1000, 'Message must be 1,000 characters or fewer.'),
+  pagePath: z
+    .string()
+    .trim()
+    .max(120, 'pagePath must be 120 characters or fewer.')
+    .optional()
+    .default(''),
+});
+
+export const renameSessionSchema = z.object({
+  title: z
+    .string({ required_error: 'Session title is required.' })
+    .trim()
+    .min(1, 'Title cannot be empty.')
+    .max(100, 'Title must be 100 characters or fewer.'),
+});

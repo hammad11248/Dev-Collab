@@ -7,12 +7,22 @@ import {
   recommendProjects,
   serveMatchCacheOrRateLimit,
 } from '../controllers/aiController.js';
+import {
+  chatWithAssistant,
+  clearAssistantSessions,
+  deleteAssistantSession,
+  getAssistantSession,
+  listAssistantSessions,
+  renameAssistantSession,
+} from '../controllers/assistantController.js';
 import { protect } from '../middleware/authMiddleware.js';
-import { aiRateLimiter } from '../middleware/aiMiddleware.js';
+import { aiRateLimiter, assistantRateLimiter } from '../middleware/aiMiddleware.js';
 import { validate } from '../middleware/validate.js';
 import {
+  assistantChatSchema,
   collaboratorMatchInputSchema,
   projectCoachInputSchema,
+  renameSessionSchema,
   revivalPlanInputSchema,
 } from '../validators/aiValidator.js';
 
@@ -43,5 +53,13 @@ router.post(
   aiRateLimiter,
   generateRevivalPlan
 );
+
+// "Ask Dev-Collab" Assistant (separate 30/10m limiter + owner-only history CRUD)
+router.post('/assistant', assistantRateLimiter, validate(assistantChatSchema), chatWithAssistant);
+router.get('/assistant/sessions', listAssistantSessions);
+router.get('/assistant/sessions/:id', getAssistantSession);
+router.patch('/assistant/sessions/:id', validate(renameSessionSchema), renameAssistantSession);
+router.delete('/assistant/sessions/:id', deleteAssistantSession);
+router.delete('/assistant/sessions', clearAssistantSessions);
 
 export default router;

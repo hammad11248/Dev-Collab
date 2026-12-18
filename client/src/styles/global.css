@@ -437,3 +437,80 @@ a:hover {
   padding-left: var(--dc-space-3);
   color: var(--dc-text-muted);
 }
+
+/* Ask Dev-Collab floating assistant & mobile bottom sheet */
+.dc-assistant-fab {
+  position: fixed;
+  right: var(--dc-space-3);
+  bottom: var(--dc-space-3);
+  z-index: 1050;
+  min-height: 48px;
+  padding: 0 var(--dc-space-3);
+  box-shadow: var(--dc-shadow-md);
+}
+
+.dc-assistant-panel {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 82vh;
+  max-height: 82vh;
+  z-index: 1065;
+  display: flex;
+  flex-direction: column;
+  background-color: var(--dc-surface);
+  color: var(--dc-text);
+  border: 1px solid var(--dc-border);
+  border-radius: var(--dc-radius-lg) var(--dc-radius-lg) 0 0;
+  box-shadow: var(--dc-shadow-md);
+  overflow: hidden;
+}
+
+@media (min-width: 768px) {
+  .dc-assistant-panel {
+    left: auto;
+    right: var(--dc-space-4);
+    bottom: var(--dc-space-4);
+    width: 440px;
+    max-width: calc(100vw - 32px);
+    height: 620px;
+    max-height: calc(100vh - 32px);
+    border-radius: var(--dc-radius-lg);
+  }
+}
+
+.dc-typing-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.dc-typing-dots span {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background-color: var(--dc-primary);
+  animation: dc-dot-bounce 1s infinite ease-in-out;
+}
+
+.dc-typing-dots span:nth-child(2) {
+  animation-delay: 0.15s;
+}
+
+.dc-typing-dots span:nth-child(3) {
+  animation-delay: 0.3s;
+}
+
+@keyframes dc-dot-bounce {
+  0%,
+  80%,
+  100% {
+    opacity: 0.35;
+    transform: translateY(0);
+  }
+  40% {
+    opacity: 1;
+    transform: translateY(-3px);
+  }
+}

@@ -238,3 +238,144 @@ export async function generateJson({
     503
   );
 }
+
+/**
+ * Streams text from Gemini using generateContentStream with timeout, abort support,
+ * optional function-calling tools, and safe error mapping.
+ * Returns { text, functionCalls, aborted }.
+ */
+export async function generateTextStream({
+  contents,
+  systemInstruction = '',
+  tools = null,
+  maxOutputTokens = 800,
+  maxInputChars = DEFAULT_MAX_INPUT_CHARS * 2,
+  timeoutMs = DEFAULT_TIMEOUT_MS,
+  abortSignal = null,
+  clientOverride = null,
+  onChunk = null,
+}) {
+  if (typeof contents === 'string') {
+    validatePromptInput(contents, maxInputChars);
+  } else if (!Array.isArray(contents) || contents.length === 0) {
+    throw new AppError('AI input cannot be empty.', 400);
+  } else {
+    const approxLen = JSON.stringify(contents).length;
+    if (approxLen > maxInputChars * 2) {
+      throw new AppError('Conversation payload exceeds maximum allowed size.', 400);
+    }
+  }
+
+  const { apiKey, model } = getAiConfig();
+  const client = clientOverride || getClient(apiKey);
+  const controller = new AbortController();
+
+  let timedOut = false;
+  let abortedByCaller = Boolean(abortSignal?.aborted);
+
+  const onCallerAbort = () => {
+    abortedByCaller = true;
+    controller.abort();
+  };
+
+  if (abortSignal) {
+    if (abortSignal.aborted) {
+      return { text: '', functionCalls: [], aborted: true };
+    }
+    abortSignal.addEventListener('abort', onCallerAbort, { once: true });
+  }
+
+  const timer = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, timeoutMs);
+
+  let fullText = '';
+  const collectedFunctionCalls = [];
+
+  try {
+    const config = {
+      abortSignal: controller.signal,
+      maxOutputTokens,
+    };
+    if (systemInstruction) config.systemInstruction = systemInstruction;
+    if (tools) config.tools = tools;
+
+    const streamPromise = client.models.generateContentStream({
+      model,
+      contents,
+      config,
+    });
+
+    const timeoutRace = new Promise((_, reject) => {
+      const checkInterval = setInterval(() => {
+        if (timedOut) {
+          clearInterval(checkInterval);
+          reject(new AppError('The AI service took too long to respond. Please try again.', 504));
+        } else if (abortedByCaller) {
+          clearInterval(checkInterval);
+          const err = new Error('Aborted by caller');
+          err.name = 'CallerAbortError';
+          reject(err);
+        }
+      }, 25);
+      // Unref or clear when stream resolves via finally
+      streamPromise.finally(() => clearInterval(checkInterval)).catch(() => {});
+    });
+
+    const stream = await Promise.race([streamPromise, timeoutRace]);
+
+    for await (const chunk of stream) {
+      if (abortedByCaller) {
+        return { text: fullText, functionCalls: collectedFunctionCalls, aborted: true };
+      }
+      if (timedOut) {
+        throw new AppError('The AI service took too long to respond. Please try again.', 504);
+      }
+
+      const blockReason = chunk?.candidates?.[0]?.finishReason;
+      if (blockReason && String(blockReason).toUpperCase() === 'SAFETY') {
+        throw new AppError(
+          'The assistant could not complete this reply due to safety filters. Try rephrasing.',
+          422
+        );
+      }
+
+      const chunkCalls = chunk?.functionCalls;
+      if (Array.isArray(chunkCalls) && chunkCalls.length > 0) {
+        for (const call of chunkCalls) {
+          if (call?.name) {
+            collectedFunctionCalls.push(call);
+          }
+        }
+      }
+
+      const chunkText = typeof chunk?.text === 'function' ? chunk.text() : chunk?.text;
+      if (chunkText) {
+        fullText += chunkText;
+        if (onChunk) {
+          onChunk(chunkText);
+        }
+      }
+    }
+
+    return {
+      text: fullText,
+      functionCalls: collectedFunctionCalls,
+      aborted: false,
+    };
+  } catch (error) {
+    if (abortedByCaller || error?.name === 'CallerAbortError') {
+      return { text: fullText, functionCalls: collectedFunctionCalls, aborted: true };
+    }
+    if (timedOut) {
+      throw new AppError('The AI service took too long to respond. Please try again.', 504);
+    }
+    throw mapProviderError(error);
+  } finally {
+    clearTimeout(timer);
+    if (abortSignal) {
+      abortSignal.removeEventListener('abort', onCallerAbort);
+    }
+  }
+}
