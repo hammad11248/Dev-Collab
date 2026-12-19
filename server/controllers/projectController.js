@@ -1,9 +1,11 @@
 import path from 'node:path';
 import mongoose from 'mongoose';
 import Project from '../models/Project.js';
+import CollabRequest from '../models/CollabRequest.js';
 import MatchCache from '../models/MatchCache.js';
 import { asyncHandler } from '../middleware/asyncHandler.js';
 import { AppError } from '../middleware/errorHandler.js';
+import { notifyCollabEvent } from '../services/notificationHooks.js';
 import { sendSuccess } from '../services/response.js';
 import {
   MINIMAL_OWNER_FIELDS,
@@ -42,7 +44,9 @@ async function findProjectByIdOrSlug(idOrSlug, { includeDeleted = false } = {}) 
     query.deletedAt = null;
   }
 
-  return Project.findOne(query).populate('owner', 'name username avatarUrl headline availability');
+  return Project.findOne(query)
+    .populate('owner', 'name username avatarUrl headline availability')
+    .populate('collaborators', 'name username avatarUrl');
 }
 
 /**
@@ -670,5 +674,121 @@ export const deleteRevivalPlan = asyncHandler(async (req, res, next) => {
       project: project.toOwnerJSON({ includeRevivalPlan: true }),
     },
     message: 'Revival plan deleted.',
+  });
+});
+
+/**
+ * DELETE /api/projects/:projectId/collaborators/:userId
+ * Project owner only. Removes a collaborator and invalidates collaborator match cache.
+ */
+export const removeCollaborator = asyncHandler(async (req, res, next) => {
+  const { projectId, userId } = req.params;
+  if (!mongoose.Types.ObjectId.isValid(projectId)) {
+    return next(new AppError('Invalid project ID.', 400));
+  }
+  if (!mongoose.Types.ObjectId.isValid(userId)) {
+    return next(new AppError('Invalid user ID.', 400));
+  }
+
+  const project = await Project.findOne({ _id: projectId, deletedAt: null });
+  if (!project) {
+    return next(new AppError('Project not found.', 404));
+  }
+
+  if (!isOwner(project, req.user)) {
+    return next(new AppError('Only the project owner can remove collaborators.', 403));
+  }
+
+  const isCollaborator = (project.collaborators || []).some(
+    (collabId) => collabId.toString() === userId
+  );
+  if (!isCollaborator) {
+    return next(new AppError('User is not a collaborator on this project.', 404));
+  }
+
+  await Project.updateOne({ _id: project._id }, { $pull: { collaborators: userId } });
+  await MatchCache.deleteOne({ kind: 'collaborator-match', targetId: project._id });
+
+  await notifyCollabEvent('removed', {
+    projectId: project._id,
+    ownerId: project.owner,
+    removedUserId: userId,
+  });
+
+  return sendSuccess(res, {
+    statusCode: 200,
+    data: { projectId: project._id, removedUserId: userId },
+    message: 'Collaborator removed.',
+  });
+});
+
+/**
+ * POST /api/projects/:projectId/leave
+ * Collaborator removes themselves from the project and invalidates collaborator match cache.
+ */
+export const leaveProject = asyncHandler(async (req, res, next) => {
+  const { projectId } = req.params;
+  if (!mongoose.Types.ObjectId.isValid(projectId)) {
+    return next(new AppError('Invalid project ID.', 400));
+  }
+
+  const project = await Project.findOne({ _id: projectId, deletedAt: null });
+  if (!project) {
+    return next(new AppError('Project not found.', 404));
+  }
+
+  const userId = req.user._id.toString();
+  const isCollaborator = (project.collaborators || []).some(
+    (collabId) => collabId.toString() === userId
+  );
+  if (!isCollaborator) {
+    return next(new AppError('You are not a collaborator on this project.', 403));
+  }
+
+  await Project.updateOne({ _id: project._id }, { $pull: { collaborators: req.user._id } });
+  await MatchCache.deleteOne({ kind: 'collaborator-match', targetId: project._id });
+
+  return sendSuccess(res, {
+    statusCode: 200,
+    data: { projectId: project._id },
+    message: 'You have left the project.',
+  });
+});
+
+/**
+ * GET /api/projects/:projectId/my-collab-status
+ * Returns whether the current user is a collaborator and their pending request ID (if any).
+ */
+export const getMyCollabStatus = asyncHandler(async (req, res, next) => {
+  const { projectId } = req.params;
+  if (!mongoose.Types.ObjectId.isValid(projectId)) {
+    return next(new AppError('Invalid project ID.', 400));
+  }
+
+  const project = await Project.findOne({ _id: projectId, deletedAt: null });
+  if (!project || (project.isDraft && !isOwner(project, req.user))) {
+    return next(new AppError('Project not found.', 404));
+  }
+
+  const userId = req.user._id.toString();
+  const isCollaborator = (project.collaborators || []).some(
+    (collabId) => collabId.toString() === userId
+  );
+
+  const pendingRequest = await CollabRequest.findOne({
+    project: project._id,
+    requester: req.user._id,
+    status: 'pending',
+  })
+    .select('_id')
+    .lean();
+
+  return sendSuccess(res, {
+    statusCode: 200,
+    data: {
+      isCollaborator,
+      pendingRequestId: pendingRequest ? pendingRequest._id : null,
+    },
+    message: 'Collaboration status loaded.',
   });
 });

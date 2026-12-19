@@ -28,14 +28,20 @@ Dev-Collab is a web platform where developers share **Idea**, **In progress**, *
    - Browse (`/projects`) supports URL-synced filters (category, status, tech stack, price range, Open to collaborate, For sale), sorting (Newest, Most Popular, Price), Grid/List views, pagination, and recent searches.
    - Project Details (`/projects/:id` or `/projects/:slug`) renders image gallery, sanitized Markdown, tech stack, owner card, and downloadable files for owners.
 
-5. **AI Features**:
+5. **Collaboration Requests**:
+   - **Send a request** (`POST /api/collab-requests`): Signed-in developers can send a collaboration request with a message (10–500 chars) and optional `roleWanted` (up to 60 chars) on published, non-deleted projects with `isOpenToCollab` enabled (not your own project, not if already a collaborator, no duplicate pending request, and max 10 pending requests per user).
+   - **Track requests** (`GET /api/collab-requests/sent`, `GET /api/collab-requests/received`, `GET /api/collab-requests/received/pending-count`): View paginated sent and received requests, filter by status (`pending`, `accepted`, `rejected`, `cancelled`), and check pending received counts.
+   - **Respond** (`PATCH /api/collab-requests/:id/respond`): Project owners can **accept** (which adds the requester to the project's collaborators) or **reject** pending requests.
+   - **Cancel & delete** (`PATCH /api/collab-requests/:id/cancel`, `DELETE /api/collab-requests/:id`): Requesters can cancel their own pending requests. Requesters or owners can delete non-pending requests.
+   - **Manage collaborators**: Project owners can **remove** a collaborator (`DELETE /api/projects/:projectId/collaborators/:userId`), collaborators can **leave** a project (`POST /api/projects/:projectId/leave`), and users can check their collaboration status (`GET /api/projects/:projectId/my-collab-status`).
+
+6. **AI Features**:
    - **AI Project Coach** (Step 2 of Project Wizard): Turns rough notes (20–3000 chars) into editable title, summary, Markdown description, tags, tech stack, and optional price range (only if already listed for sale). Requires explicit **Accept** per field.
    - **Suggested Collaborators** (owner-only on Project Details) & **Projects you might like** (Home page): Matches skills, tech stack, and availability with a 6-hour cache and automatic deterministic fallback ("Based on skills") if AI is unavailable.
    - **AI Revival Plan** (Project Details for `idea`, `in-progress`, `abandoned` projects): Generates an assessment (what's done & missing), 5–10 ordered steps with hour estimates, quick wins, and risks. Owners can check off, edit, reorder, or delete steps, toggle Public/Private visibility, regenerate, or delete the plan.
 
 ## Coming Soon (Not Available Yet)
 If a user asks to perform or access any of the following, state clearly that it is **coming soon** and not available yet:
-- Sending or accepting **Collaboration Requests** (Connect / Invite buttons are currently disabled placeholders)
 - **Buying & Selling Checkout / Payments** (Buy buttons are disabled placeholders)
 - **Direct Messaging / Real-time Chat** between developers (Message buttons are disabled placeholders)
 - **Reporting** projects or users (Report buttons are disabled placeholders)

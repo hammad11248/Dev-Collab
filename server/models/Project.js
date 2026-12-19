@@ -221,6 +221,20 @@ function formatOwner(owner) {
   return owner;
 }
 
+function formatCollaborators(collaborators = []) {
+  return collaborators.map((collab) => {
+    if (collab && typeof collab === 'object' && collab.username) {
+      return {
+        _id: collab._id,
+        name: collab.name,
+        username: collab.username,
+        avatarUrl: collab.avatarUrl || '',
+      };
+    }
+    return collab;
+  });
+}
+
 function formatRevivalPlan(plan) {
   if (!plan) return null;
   const plain = typeof plan.toObject === 'function' ? plan.toObject() : plan;
@@ -268,7 +282,7 @@ projectSchema.methods.toPublicJSON = function toPublicJSON({ includeRevivalPlan 
     isForSale: this.isForSale,
     price: this.price,
     isOpenToCollab: this.isOpenToCollab,
-    collaborators: this.collaborators || [],
+    collaborators: formatCollaborators(this.collaborators || []),
     owner: formatOwner(this.owner),
     views: this.views,
     isDraft: this.isDraft,

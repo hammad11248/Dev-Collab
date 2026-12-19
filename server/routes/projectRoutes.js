@@ -8,9 +8,12 @@ import {
   discoverProjects,
   downloadProjectFile,
   getFilterMeta,
+  getMyCollabStatus,
   getProjectById,
   getTrendingProjects,
+  leaveProject,
   listMyProjects,
+  removeCollaborator,
   requireProjectOwnerOrAdmin,
   restoreProject,
   updateProject,
@@ -39,6 +42,10 @@ router.post('/', protect, validate(createProjectSchema), createProject);
 router.get('/mine', protect, validate(listMyProjectsQuerySchema, 'query'), listMyProjects);
 router.get('/trending', getTrendingProjects);
 router.get('/meta/filters', getFilterMeta);
+
+router.delete('/:projectId/collaborators/:userId', protect, removeCollaborator);
+router.post('/:projectId/leave', protect, leaveProject);
+router.get('/:projectId/my-collab-status', protect, getMyCollabStatus);
 
 router.get('/:id', optionalAuth, getProjectById);
 router.patch('/:id', protect, requireProjectOwnerOrAdmin(), validate(updateProjectSchema), updateProject);

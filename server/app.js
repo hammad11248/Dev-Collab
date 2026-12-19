@@ -11,6 +11,7 @@ import projectRoutes from './routes/projectRoutes.js';
 import searchRoutes from './routes/searchRoutes.js';
 import fileRoutes from './routes/fileRoutes.js';
 import aiRoutes from './routes/aiRoutes.js';
+import collabRequestRoutes from './routes/collabRequestRoutes.js';
 import { notFoundHandler, errorHandler } from './middleware/errorHandler.js';
 
 const app = express();
@@ -53,6 +54,7 @@ app.use('/api/projects', projectRoutes);
 app.use('/api/search', searchRoutes);
 app.use('/api/files', fileRoutes);
 app.use('/api/ai', aiRoutes);
+app.use('/api/collab-requests', collabRequestRoutes);
 
 app.use(notFoundHandler);
 app.use(errorHandler);
